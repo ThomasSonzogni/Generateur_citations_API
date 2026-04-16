@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Générateur de Citations - Version Corrigée</title>
+    <style>
+        body {
+            font-family: 'Georgia', serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+        }
+        
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 40px;
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            text-align: center;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+        }
+        
+        h1 {
+            font-size: 2.5em;
+            margin-bottom: 30px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        
+        .quote-container {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 30px;
+            border-radius: 15px;
+            margin: 30px 0;
+            min-height: 200px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        
+        .quote-text {
+            font-size: 1.4em;
+            font-style: italic;
+            margin-bottom: 20px;
+            line-height: 1.6;
+        }
+        
+        .quote-author {
+            font-size: 1.1em;
+            font-weight: bold;
+            color: #ffd700;
+        }
+        
+        .buttons {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            padding: 15px 30px;
+            font-size: 16px;
+            background: #ff6b6b;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+        
+        button:hover {
+            background: #ff5252;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .loading {
+            font-size: 1.2em;
+            color: #ffd700;
+        }
+        
+        .error {
+            background: #ff4757;
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .stat-item {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 10px;
+        }
+        
+        .api-status {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>✨ Générateur de Citations</h1>
+        
+        <div id="apiStatus" class="api-status">
+            🔄 Test de connectivité API...
+        </div>
+        
+        <div class="quote-container" id="quoteContainer">
+            <div class="quote-text" id="quoteText">
+                Cliquez sur "Nouvelle Citation" pour découvrir une citation inspirante !
+            </div>
+            <div class="quote-author" id="quoteAuthor">
+                — Commencez votre voyage
+            </div>
+        </div>
+        
+        <div class="buttons">
+            <button onclick="getRandomQuote()" id="newQuoteBtn">
+                🎲 Nouvelle Citation
+            </button>
+            <button onclick="getQuoteFromBackup()" id="backupBtn">
+                📚 Citation de Secours
+            </button>
+            <button onclick="testAllAPIs()" id="testBtn">
+                🔧 Tester APIs
+            </button>
+        </div>
+        
+        <div id="error" class="error" style="display: none;"></div>
+        
+        <div class="stats" id="stats" style="display: none;">
+            <div class="stat-item">
+                <strong>Longueur:</strong>
+                <div id="quoteLength">-</div>
+            </div>
+            <div class="stat-item">
+                <strong>Mots:</strong>
+                <div id="wordCount">-</div>
+            </div>
+            <div class="stat-item">
+                <strong>Source:</strong>
+                <div id="quoteSource">-</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentQuote = null;
+        
+        // Citations de secours si les APIs ne marchent pas
+        const backupQuotes = [
+            {
+                content: "La seule façon de faire du bon travail est d'aimer ce que vous faites.",
+                author: "Steve Jobs",
+                source: "Backup"
+            },
+            {
+                content: "L'innovation distingue un leader d'un suiveur.",
+                author: "Steve Jobs",
+                source: "Backup"
+            },
+            {
+                content: "Le succès, c'est d'aller d'échec en échec sans perdre son enthousiasme.",
+                author: "Winston Churchill",
+                source: "Backup"
+            },
+            {
+                content: "La vie, c'est comme une bicyclette, il faut avancer pour ne pas perdre l'équilibre.",
+                author: "Albert Einstein",
+                source: "Backup"
+            },
+            {
+                content: "Le futur appartient à ceux qui croient à la beauté de leurs rêves.",
+                author: "Eleanor Roosevelt",
+                source: "Backup"
+            }
+        ];
+        
+        // Test de connectivité au chargement
+        async function testAPIConnectivity() {
+            const statusDiv = document.getElementById('apiStatus');
+            
+            try {
+                // Test 1: Quotable API
+                const response1 = await fetch('https://api.quotable.io/random', { 
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' }
+                });
+                
+                if (response1.ok) {
+                    statusDiv.innerHTML = '✅ API Quotable : Connectée';
+                    statusDiv.style.background = 'rgba(46, 213, 115, 0.3)';
+                    return 'quotable';
+                }
+            } catch (error) {
+                console.log('Quotable API échoué:', error);
+            }
+            
+            try {
+                // Test 2: API alternative
+                const response2 = await fetch('https://zenquotes.io/api/random');
+                if (response2.ok) {
+                    statusDiv.innerHTML = '✅ API ZenQuotes : Connectée';
+                    statusDiv.style.background = 'rgba(46, 213, 115, 0.3)';
+                    return 'zenquotes';
+                }
+            } catch (error) {
+                console.log('ZenQuotes API échoué:', error);
+            }
+            
+            // Aucune API ne fonctionne
+            statusDiv.innerHTML = '⚠️ APIs indisponibles - Mode hors ligne activé';
+            statusDiv.style.background = 'rgba(255, 193, 7, 0.3)';
+            return 'offline';
+        }
+        
+        // Fonction principale pour récupérer une citation
+        async function getRandomQuote() {
+            setLoading(true);
+            hideError();
+            
+            try {
+                console.log('🔄 Tentative Quotable API...');
+                
+                // Essayer Quotable avec timeout
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 secondes timeout
+                
+                const response = await fetch('https://api.quotable.io/random', {
+                    signal: controller.signal,
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                clearTimeout(timeoutId);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const quote = await response.json();
+                console.log('✅ Citation reçue:', quote);
+                
+                displayQuote({
+                    content: quote.content,
+                    author: quote.author,
+                    source: 'Quotable API',
+                    length: quote.length,
+                    tags: quote.tags || []
+                });
+                
+            } catch (error) {
+                console.error('❌ Erreur Quotable:', error);
+                
+                // Essayer API alternative
+                try {
+                    console.log('🔄 Tentative API alternative...');
+                    await getQuoteFromAlternative();
+                } catch (altError) {
+                    console.error('❌ API alternative échouée:', altError);
+                    getQuoteFromBackup();
+                }
+            } finally {
+                setLoading(false);
+            }
+        }
+        
+        // API alternative
+        async function getQuoteFromAlternative() {
+            const response = await fetch('https://zenquotes.io/api/random');
+            
+            if (!response.ok) {
+                throw new Error('API alternative indisponible');
+            }
+            
+            const data = await response.json();
+            const quote = data[0];
+            
+            displayQuote({
+                content: quote.q,
+                author: quote.a,
+                source: 'ZenQuotes API',
+                length: quote.q.length
+            });
+        }
+        
+        // Citations de secours
+        function getQuoteFromBackup() {
+            const randomQuote = backupQuotes[Math.floor(Math.random() * backupQuotes.length)];
+            displayQuote({
+                ...randomQuote,
+                length: randomQuote.content.length
+            });
+            console.log('📚 Citation de secours utilisée');
+        }
+        
+        // Afficher la citation
+        function displayQuote(quote) {
+            currentQuote = quote;
+            
+            document.getElementById('quoteText').textContent = `"${quote.content}"`;
+            document.getElementById('quoteAuthor').textContent = `— ${quote.author}`;
+            
+            // Afficher les statistiques
+            document.getElementById('quoteLength').textContent = `${quote.length} caractères`;
+            document.getElementById('wordCount').textContent = `${quote.content.split(' ').length} mots`;
+            document.getElementById('quoteSource').textContent = quote.source;
+            
+            document.getElementById('stats').style.display = 'grid';
+        }
+        
+        // Test de toutes les APIs
+        async function testAllAPIs() {
+            setLoading(true);
+            const results = [];
+            
+            // Test Quotable
+            try {
+                const response = await fetch('https://api.quotable.io/random');
+                results.push(`✅ Quotable API: ${response.status}`);
+            } catch (error) {
+                results.push(`❌ Quotable API: ${error.message}`);
+            }
+            
+            // Test ZenQuotes
+            try {
+                const response = await fetch('https://zenquotes.io/api/random');
+                results.push(`✅ ZenQuotes API: ${response.status}`);
+            } catch (error) {
+                results.push(`❌ ZenQuotes API: ${error.message}`);
+            }
+            
+            alert('Résultats des tests:\n\n' + results.join('\n'));
+            setLoading(false);
+        }
+        
+        // Fonctions utilitaires
+        function setLoading(isLoading) {
+            const buttons = document.querySelectorAll('button');
+            buttons.forEach(btn => btn.disabled = isLoading);
+            
+            if (isLoading) {
+                document.getElementById('quoteText').innerHTML = '<div class="loading">🔄 Chargement...</div>';
+                document.getElementById('quoteAuthor').textContent = '';
+            }
+        }
+        
+        function showError(message) {
+            document.getElementById('error').textContent = message;
+            document.getElementById('error').style.display = 'block';
+        }
+        
+        function hideError() {
+            document.getElementById('error').style.display = 'none';
+        }
+        
+        // Initialisation
+        window.addEventListener('load', async () => {
+            console.log('🚀 Site chargé depuis:', window.location.origin);
+            
+            const apiStatus = await testAPIConnectivity();
+            
+            // Charger une citation selon l'API disponible
+            if (apiStatus === 'quotable') {
+                getRandomQuote();
+            } else if (apiStatus === 'zenquotes') {
+                getQuoteFromAlternative();
+            } else {
+                getQuoteFromBackup();
+            }
+        });
+        
+        // Raccourci clavier
+        document.addEventListener('keydown', (e) => {
+            if (e.key === ' ' && e.target.tagName !== 'INPUT') {
+                e.preventDefault();
+                getRandomQuote();
+            }
+        });
+    </script>
+</body>
+</html>
+
